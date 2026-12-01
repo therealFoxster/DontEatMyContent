@@ -22,17 +22,17 @@
 
 "UNSUPPORTED_DEVICE" = "Cet appareil n'est pas pris en charge";
 
-"DISABLE_AMBIENT_MODE" = "Disable ambient mode in landscape";
+"DISABLE_AMBIENT_MODE" = "Désactiver le mode Ambiance en paysage";
 "VERSION" = "Version";
 
-"LIMIT_ZOOM_TO_FILL" = "Zoom to almost fill (experimental)";
-"LIMIT_ZOOM_TO_FILL_DESC" = "Limits zoom to fill to the notch/Dynamic Island";
+"LIMIT_ZOOM_TO_FILL" = "Zoom presque plein écran (expérimental)";
+"LIMIT_ZOOM_TO_FILL_DESC" = "Arrête le zoom pour remplir l'écran au niveau de l'encoche/Dynamic Island";
 
-"ADD_TITLE" = "Add your title here...";
+"ADD_TITLE" = "Ajoutez votre titre ici…";
 
-"ADVANCED" = "Advanced";
+"ADVANCED" = "Avancé";
 
-"ENABLE_FOR_ALL_VIDEOS" = "Enable for all videos (experimental)";
-"ENABLE_FOR_ALL_VIDEOS_DESC" = "Enable safe area constraints for all videos. This might cause unintended effects. Please file a bug report before enabling this option";
+"ENABLE_FOR_ALL_VIDEOS" = "Activer pour toutes les vidéos (expérimental)";
+"ENABLE_FOR_ALL_VIDEOS_DESC" = "Applique les contraintes de zone sûre à toutes les vidéos. Cela peut avoir des effets indésirables. Merci de signaler un bug avant d'activer cette option";
 
-"ABOUT" = "About";
+"ABOUT" = "À propos";
