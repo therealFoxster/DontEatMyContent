@@ -10,6 +10,18 @@
 
 static const NSInteger sectionId = 517; // DontEatMyContent's section ID (just a random number)
 
+// Grouped settings (newer YouTube versions) ignore settingsCategoryOrder
+%hook YTSettingsGroupData
+- (NSArray <NSNumber *> *)orderedCategories {
+    // YouGroupSettings (+tweaks) lists tweak sections itself
+    if (self.type != 1 || class_getClassMethod(%c(YTSettingsGroupData), @selector(tweaks)))
+        return %orig;
+    NSMutableArray *categories = [%orig mutableCopy];
+    [categories insertObject:@(sectionId) atIndex:0];
+    return categories;
+}
+%end
+
 %hook YTAppSettingsPresentationData
 + (NSArray *)settingsCategoryOrder {
     NSArray *order = %orig;
@@ -63,6 +75,14 @@ static const NSInteger sectionId = 517; // DontEatMyContent's section ID (just a
 
     // Disable ambient mode
     SWITCH_ITEM(LOCALIZED_STRING(@"DISABLE_AMBIENT_MODE"), nil, kDisableAmbientMode);
+
+    // Avoid camera hole (needs the reserved region API, iOS 27.1+)
+    if (@available(iOS 27.1, *)) {
+        if (IS_ENABLED(kTweak)) {
+            SWITCH_ITEM(LOCALIZED_STRING(@"AVOID_CAMERA_HOLE"), LOCALIZED_STRING(@"AVOID_CAMERA_HOLE_DESC"), kAvoidCameraHole);
+            SWITCH_ITEM(LOCALIZED_STRING(@"SPACE_AROUND_CAMERA"), LOCALIZED_STRING(@"SPACE_AROUND_CAMERA_DESC"), kSpaceAroundCamera);
+        }
+    }
 
     if (IS_ENABLED(kTweak)) {
         SECTION_HEADER(LOCALIZED_STRING(@"ADVANCED"));
@@ -147,16 +167,18 @@ static const NSInteger sectionId = 517; // DontEatMyContent's section ID (just a
         }
     ]];
 
-    if ([delegate respondsToSelector:@selector(setSectionItems:forCategory:title:icon:titleDescription:headerHidden:)])
+    if ([delegate respondsToSelector:@selector(setSectionItems:forCategory:title:icon:titleDescription:headerHidden:)]) {
         // For YouTube v19.03.2+ (https://github.com/PoomSmart/YouPiP/commit/0597b15d57361e652557a33f0592667058c5145c)
+        YTIIcon *icon = [%c(YTIIcon) new];
+        icon.iconType = YT_SCREEN_ROTATION;
         [delegate setSectionItems:sectionItems
             forCategory:sectionId 
             title:LOCALIZED_STRING(@"SETTINGS_TITLE") 
-            icon:nil 
+            icon:icon 
             titleDescription:nil 
             headerHidden:NO
         ];
-    else
+    } else
         [delegate setSectionItems:sectionItems 
             forCategory:sectionId 
             title:LOCALIZED_STRING(@"SETTINGS_TITLE")
