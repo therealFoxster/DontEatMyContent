@@ -1,4 +1,7 @@
+#import <objc/runtime.h>
 #import <YTHeaders/YTSettingsCell.h>
+#import <YTHeaders/YTSettingsGroupData.h>
+#import <YTHeaders/YTIIcon.h>
 #import <YTHeaders/YTSettingsSectionItemManager.h>
 #import <YTHeaders/YTSettingsPickerViewController.h>
 #import <YTHeaders/YTSettingsSectionItem.h>

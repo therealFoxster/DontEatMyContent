@@ -20,6 +20,24 @@
 #define kDisableAmbientMode @"DEMC_disableAmbientMode"
 #define kLimitZoomToFill @"DEMC_limitZoomToFill"
 #define kEnableForAllVideos @"DEMC_enableForAllVideos"
+#define kAvoidCameraHole @"DEMC_avoidCameraHole"
+#define kSpaceAroundCamera @"DEMC_spaceAroundCamera"
+
+// iOS 27.1+ API, declared here for building with older SDKs
+#if __IPHONE_OS_VERSION_MAX_ALLOWED < 270100
+@interface UIViewReservedRegionKind : NSObject
++ (instancetype)occlusionRegionKind;
+@end
+
+@interface UIViewReservedRegion : NSObject
+@property (nonatomic, readonly) CGRect frame;
+@property (nonatomic, readonly) UIEdgeInsets margins;
+@end
+
+@interface UIView (DEMCReservedRegions)
+- (NSArray<UIViewReservedRegion *> *)reservedRegionsOfKind:(UIViewReservedRegionKind *)kind;
+@end
+#endif
 
 #define THRESHOLD 1.97
 #define DEFAULT_CONSTANT 21.5

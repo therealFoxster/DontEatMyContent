@@ -36,3 +36,7 @@
 "ENABLE_FOR_ALL_VIDEOS_DESC" = "Włącz ograniczenia bezpiecznego obszaru dla wszystkich filmów. Może to spowodować niezamierzone efekty. Przed włączeniem tej opcji zgłoś błąd";
 
 "ABOUT" = "O dodatku";
+"AVOID_CAMERA_HOLE" = "Avoid camera hole";
+"AVOID_CAMERA_HOLE_DESC" = "Moves full screen videos away from the camera, shrinking them only if needed. Applies to all videos and replaces the safe area constant.";
+"SPACE_AROUND_CAMERA" = "Leave space around camera";
+"SPACE_AROUND_CAMERA_DESC" = "Keeps videos clear of the touch area around the camera, instead of directly against the camera hole. Requires Avoid camera hole.";

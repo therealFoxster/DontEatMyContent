@@ -5,36 +5,22 @@ static BOOL isZoomedToFill = NO;
 static BOOL isEngagementPanelVisible = NO;
 static BOOL isEngagementPanelViewControllerRemoved = NO;
 static UIView *renderingView; // MLHAMSBDLSampleBufferRenderingView *
+static __weak YTPlayerView *mainPlayerView;
+static BOOL shouldConstrain = NO;
 static NSLayoutConstraint *widthConstraint, *heightConstraint, *centerXConstraint, *centerYConstraint;
 
+static void DEMC_setUpRenderingView(YTPlayerView *playerView);
 static void DEMC_activateConstraints();
 static void DEMC_deactivateConstraints();
 static void DEMC_centerRenderingView();
+static void DEMC_avoidCameraHole();
+static BOOL DEMC_isAvoidingCameraHole();
 
 %hook YTPlayerViewController
 - (void)viewDidAppear:(BOOL)animated {
-    YTPlayerView *playerView = [self playerView];
-    UIView *renderingViewContainer = [playerView valueForKey:@"_renderingViewContainer"];
-    renderingView = [playerView renderingView];
-    if (IS_ENABLED(kDisableAmbientMode)) {
-        playerView.backgroundColor = [UIColor blackColor];;
-        renderingViewContainer.backgroundColor = [UIColor blackColor];
-        renderingView.backgroundColor = [UIColor blackColor];
-    } else {
-        playerView.backgroundColor = [UIColor blackColor];
-        renderingViewContainer.backgroundColor = nil;
-        renderingView.backgroundColor = nil;
-    }
+    if (![self.parentViewController isKindOfClass:NSClassFromString(@"YTInlineMutedPlaybackWatchViewController")])
+        DEMC_setUpRenderingView([self playerView]);
     if (IS_ENABLED(kTweak)) {
-        widthConstraint = [renderingView.widthAnchor constraintEqualToAnchor:renderingViewContainer.safeAreaLayoutGuide.widthAnchor constant:constant];
-        heightConstraint = [renderingView.heightAnchor constraintEqualToAnchor:renderingViewContainer.safeAreaLayoutGuide.heightAnchor constant:constant];
-        centerXConstraint = [renderingView.centerXAnchor constraintEqualToAnchor:renderingViewContainer.centerXAnchor];
-        centerYConstraint = [renderingView.centerYAnchor constraintEqualToAnchor:renderingViewContainer.centerYAnchor];
-        if (IS_ENABLED(kColorViews)) {
-            playerView.backgroundColor = [UIColor blueColor];
-            renderingViewContainer.backgroundColor = [UIColor greenColor];
-            renderingView.backgroundColor = [UIColor redColor];
-        }
         YTMainAppVideoPlayerOverlayViewController *activeVideoPlayerOverlay = [self activeVideoPlayerOverlay];
         // Must check class since YTInlineMutedPlaybackPlayerOverlayViewController doesn't have -(BOOL)isFullscreen
         if ([activeVideoPlayerOverlay isKindOfClass:%c(YTMainAppVideoPlayerOverlayViewController)] &&
@@ -47,6 +33,7 @@ static void DEMC_centerRenderingView();
 - (void)playbackController:(id)playbackController didActivateVideo:(id)video withPlaybackData:(id)playbackData {
     %orig;
     if ([self.parentViewController isKindOfClass:NSClassFromString(@"YTInlineMutedPlaybackWatchViewController")]) return;
+    DEMC_setUpRenderingView([self playerView]);
     isEngagementPanelVisible = NO;
     isEngagementPanelViewControllerRemoved = NO;
     if ([[self activeVideoPlayerOverlay] isFullscreen])
@@ -61,6 +48,10 @@ static void DEMC_centerRenderingView();
     %orig;
     if (![[self activeVideoPlayerOverlay] isKindOfClass:%c(YTMainAppVideoPlayerOverlayViewController)])
         return;
+    DEMC_setUpRenderingView([self playerView]);
+    // The camera is only in the way in full screen
+    if (layout != 3 && DEMC_isAvoidingCameraHole())
+        DEMC_deactivateConstraints();
     switch (layout) {
     case 1: // Mini bar
         break;
@@ -80,9 +71,21 @@ static void DEMC_centerRenderingView();
 #pragma mark - Retrieve video aspect ratio
 
 %hook YTPlayerView
+- (void)setRenderingView:(UIView *)view {
+    %orig;
+    if (self == mainPlayerView)
+        DEMC_setUpRenderingView(self);
+}
 - (void)setAspectRatio:(CGFloat)aspectRatio {
     %orig;
     videoAspectRatio = aspectRatio;
+    [self setNeedsLayout];
+}
+- (void)layoutSubviews {
+    %orig;
+    // Rotation and folding move the camera hole
+    if (widthConstraint.active && [self renderingView] == renderingView)
+        DEMC_avoidCameraHole();
 }
 %end
 
@@ -176,6 +179,7 @@ static void DEMC_centerRenderingView();
 #pragma mark - Constructor
 
 %ctor {
+    [[NSUserDefaults standardUserDefaults] registerDefaults:@{kAvoidCameraHole: @YES}];
     constant = [[NSUserDefaults standardUserDefaults] floatForKey:kSafeAreaConstant];
     if (constant == 0) { // First launch probably
         constant = DEFAULT_CONSTANT;
@@ -186,9 +190,52 @@ static void DEMC_centerRenderingView();
 
 #pragma mark - Functions
 
+static void DEMC_setUpRenderingView(YTPlayerView *playerView) {
+    UIView *renderingViewContainer = [playerView valueForKey:@"_renderingViewContainer"];
+    UIView *view = [playerView renderingView];
+    mainPlayerView = playerView;
+    if (view != renderingView)
+        renderingView.translatesAutoresizingMaskIntoConstraints = YES;
+    widthConstraint.active = heightConstraint.active = centerXConstraint.active = centerYConstraint.active = NO;
+    widthConstraint = heightConstraint = centerXConstraint = centerYConstraint = nil;
+    renderingView = view;
+    if (![renderingView isDescendantOfView:renderingViewContainer]) {
+        renderingView = nil;
+        return;
+    }
+    if (IS_ENABLED(kDisableAmbientMode)) {
+        playerView.backgroundColor = [UIColor blackColor];;
+        renderingViewContainer.backgroundColor = [UIColor blackColor];
+        renderingView.backgroundColor = [UIColor blackColor];
+    } else {
+        playerView.backgroundColor = [UIColor blackColor];
+        renderingViewContainer.backgroundColor = nil;
+        renderingView.backgroundColor = nil;
+    }
+    if (IS_ENABLED(kTweak)) {
+        if (DEMC_isAvoidingCameraHole()) {
+            widthConstraint = [renderingView.widthAnchor constraintEqualToConstant:0];
+            heightConstraint = [renderingView.heightAnchor constraintEqualToConstant:0];
+        } else {
+            widthConstraint = [renderingView.widthAnchor constraintEqualToAnchor:renderingViewContainer.safeAreaLayoutGuide.widthAnchor constant:constant];
+            heightConstraint = [renderingView.heightAnchor constraintEqualToAnchor:renderingViewContainer.safeAreaLayoutGuide.heightAnchor constant:constant];
+        }
+        centerXConstraint = [renderingView.centerXAnchor constraintEqualToAnchor:renderingViewContainer.centerXAnchor];
+        centerYConstraint = [renderingView.centerYAnchor constraintEqualToAnchor:renderingViewContainer.centerYAnchor];
+        if (IS_ENABLED(kColorViews)) {
+            playerView.backgroundColor = [UIColor blueColor];
+            renderingViewContainer.backgroundColor = [UIColor greenColor];
+            renderingView.backgroundColor = [UIColor redColor];
+        }
+    }
+    if (shouldConstrain)
+        DEMC_activateConstraints();
+}
+
 static void DEMC_activateConstraints() {
     if (!IS_ENABLED(kTweak)) return;
-    if (videoAspectRatio < THRESHOLD && !IS_ENABLED(kEnableForAllVideos)) {
+    shouldConstrain = YES;
+    if (videoAspectRatio < THRESHOLD && !IS_ENABLED(kEnableForAllVideos) && !DEMC_isAvoidingCameraHole()) {
         DEMC_deactivateConstraints();
         return;
     }
@@ -197,17 +244,75 @@ static void DEMC_activateConstraints() {
     renderingView.translatesAutoresizingMaskIntoConstraints = NO;
     widthConstraint.active = YES;
     heightConstraint.active = YES;
+    DEMC_avoidCameraHole();
 }
 
 static void DEMC_deactivateConstraints() {
     if (!IS_ENABLED(kTweak)) return;
+    shouldConstrain = NO;
     // NSLog(@"deactivate");
+    if (DEMC_isAvoidingCameraHole())
+        widthConstraint.active = heightConstraint.active = centerXConstraint.active = centerYConstraint.active = NO;
     renderingView.translatesAutoresizingMaskIntoConstraints = YES;
 }
 
 static void DEMC_centerRenderingView() {
     centerXConstraint.active = YES;
     centerYConstraint.active = YES;
+}
+
+static BOOL DEMC_isAvoidingCameraHole() {
+    if (@available(iOS 27.1, *))
+        return IS_ENABLED(kAvoidCameraHole);
+    return NO;
+}
+
+static CGRect DEMC_fitAvoidingHole(CGRect bounds, CGRect hole, CGFloat ratio) {
+    CGFloat width = MIN(bounds.size.width, bounds.size.height * ratio);
+    CGRect centered = CGRectMake(CGRectGetMidX(bounds) - width / 2, CGRectGetMidY(bounds) - width / ratio / 2, width, width / ratio);
+    if (!CGRectIntersectsRect(centered, hole)) return centered;
+
+    CGRect sides[] = {
+        CGRectMake(CGRectGetMinX(bounds), CGRectGetMinY(bounds), CGRectGetMinX(hole) - CGRectGetMinX(bounds), bounds.size.height), // left
+        CGRectMake(CGRectGetMaxX(hole), CGRectGetMinY(bounds), CGRectGetMaxX(bounds) - CGRectGetMaxX(hole), bounds.size.height), // right
+        CGRectMake(CGRectGetMinX(bounds), CGRectGetMinY(bounds), bounds.size.width, CGRectGetMinY(hole) - CGRectGetMinY(bounds)), // top
+        CGRectMake(CGRectGetMinX(bounds), CGRectGetMaxY(hole), bounds.size.width, CGRectGetMaxY(bounds) - CGRectGetMaxY(hole)), // bottom
+    };
+    CGRect best = CGRectZero;
+    for (int i = 0; i < 4; i++) {
+        CGRect side = sides[i];
+        CGFloat w = MIN(side.size.width, side.size.height * ratio), h = w / ratio;
+        if (w <= best.size.width) continue;
+        CGFloat x = MIN(MAX(CGRectGetMidX(bounds) - w / 2, side.origin.x), side.origin.x + side.size.width - w);
+        CGFloat y = MIN(MAX(CGRectGetMidY(bounds) - h / 2, side.origin.y), side.origin.y + side.size.height - h);
+        best = CGRectMake(x, y, w, h);
+    }
+    return best;
+}
+
+static void DEMC_avoidCameraHole() {
+    if (!DEMC_isAvoidingCameraHole()) return;
+    UIView *playerView = mainPlayerView;
+    CGRect bounds = playerView.bounds;
+    if (CGRectIsEmpty(bounds) || videoAspectRatio <= 0) return;
+
+    CGRect hole = CGRectNull;
+    if (@available(iOS 27.1, *)) {
+        BOOL leaveSpace = IS_ENABLED(kSpaceAroundCamera);
+        for (UIViewReservedRegion *region in [playerView reservedRegionsOfKind:[%c(UIViewReservedRegionKind) occlusionRegionKind]]) {
+            CGRect rect = leaveSpace ? region.frame : UIEdgeInsetsInsetRect(region.frame, region.margins);
+            if (!CGRectIntersectsRect(rect, bounds)) continue;
+            CGFloat area = rect.size.width * rect.size.height, holeArea = hole.size.width * hole.size.height;
+            if (CGRectIsNull(hole) || (leaveSpace ? area > holeArea : area < holeArea))
+                hole = rect;
+        }
+    }
+
+    CGRect video = DEMC_fitAvoidingHole(bounds, hole, videoAspectRatio);
+    widthConstraint.constant = video.size.width;
+    heightConstraint.constant = video.size.height;
+    centerXConstraint.constant = CGRectGetMidX(video) - CGRectGetMidX(bounds);
+    centerYConstraint.constant = CGRectGetMidY(video) - CGRectGetMidY(bounds);
 }
 
 void DEMC_showSnackBar(NSString *text) {
